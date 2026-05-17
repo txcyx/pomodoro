@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄钟</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+    user-select: none;
+  }
+
+  .container {
+    background: rgba(255,255,255,0.06);
+    backdrop-filter: blur(20px);
+    border-radius: 32px;
+    padding: 48px;
+    text-align: center;
+    border: 1px solid rgba(255,255,255,0.1);
+    box-shadow: 0 32px 64px rgba(0,0,0,0.3);
+  }
+
+  .modes {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 36px;
+    background: rgba(255,255,255,0.05);
+    border-radius: 14px;
+    padding: 5px;
+  }
+
+  .mode-btn {
+    padding: 10px 22px;
+    border: none;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    color: rgba(255,255,255,0.55);
+    background: transparent;
+    transition: all 0.3s;
+    letter-spacing: 0.5px;
+  }
+
+  .mode-btn.active {
+    background: rgba(255,255,255,0.15);
+    color: #fff;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.15);
+  }
+
+  .mode-btn:hover:not(.active) { color: rgba(255,255,255,0.8); }
+
+  .timer-wrapper {
+    position: relative;
+    width: 280px;
+    height: 280px;
+    margin: 0 auto 36px;
+  }
+
+  .timer-ring {
+    transform: rotate(-90deg);
+    width: 280px;
+    height: 280px;
+  }
+
+  .ring-bg {
+    fill: none;
+    stroke: rgba(255,255,255,0.08);
+    stroke-width: 8;
+  }
+
+  .ring-progress {
+    fill: none;
+    stroke-width: 8;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.3s linear;
+  }
+
+  .ring-progress.work { stroke: #ff6b6b; }
+  .ring-progress.short-break { stroke: #51cf66; }
+  .ring-progress.long-break { stroke: #4dabf7; }
+
+  .timer-text {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+  }
+
+  .time {
+    font-size: 60px;
+    font-weight: 700;
+    color: #fff;
+    letter-spacing: 2px;
+    font-variant-numeric: tabular-nums;
+    font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+  }
+
+  .status {
+    font-size: 13px;
+    color: rgba(255,255,255,0.45);
+    margin-top: 6px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .controls {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    margin-bottom: 32px;
+  }
+
+  .btn {
+    padding: 12px 32px;
+    border: none;
+    border-radius: 12px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.25s;
+    letter-spacing: 0.5px;
+  }
+
+  .btn-start {
+    background: #ff6b6b;
+    color: #fff;
+    box-shadow: 0 4px 20px rgba(255,107,107,0.4);
+  }
+  .btn-start:hover { background: #ff5252; transform: translateY(-1px); }
+  .btn-start:active { transform: translateY(0); }
+
+  .btn-start.is-running {
+    background: #ffd43b;
+    color: #1a1a2e;
+    box-shadow: 0 4px 20px rgba(255,212,59,0.4);
+  }
+
+  .btn-reset {
+    background: rgba(255,255,255,0.08);
+    color: rgba(255,255,255,0.7);
+  }
+  .btn-reset:hover { background: rgba(255,255,255,0.14); }
+
+  .cycle-dots {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    margin-bottom: 28px;
+  }
+
+  .cycle-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.1);
+    transition: all 0.3s;
+  }
+
+  .cycle-dot.done { background: #ff6b6b; box-shadow: 0 0 8px rgba(255,107,107,0.5); }
+  .cycle-dot.current { background: rgba(255,255,255,0.4); }
+
+  .stats {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .stats-label {
+    font-size: 13px;
+    color: rgba(255,255,255,0.4);
+    letter-spacing: 0.5px;
+  }
+
+  .stats-count {
+    font-size: 22px;
+    font-weight: 700;
+    color: #ff6b6b;
+  }
+
+  .pulse { animation: pulse 0.6s ease-out; }
+  @keyframes pulse {
+    0% { transform: translate(-50%, -50%) scale(1); }
+    50% { transform: translate(-50%, -50%) scale(1.08); }
+    100% { transform: translate(-50%, -50%) scale(1); }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="modes">
+    <button class="mode-btn active" data-mode="work">专注 25</button>
+    <button class="mode-btn" data-mode="short-break">短休 5</button>
+    <button class="mode-btn" data-mode="long-break">长休 15</button>
+  </div>
+
+  <div class="cycle-dots" id="cycleDots">
+    <span class="cycle-dot current"></span>
+    <span class="cycle-dot"></span>
+    <span class="cycle-dot"></span>
+    <span class="cycle-dot"></span>
+  </div>
+
+  <div class="timer-wrapper">
+    <svg class="timer-ring" viewBox="0 0 280 280">
+      <circle class="ring-bg" cx="140" cy="140" r="130"/>
+      <circle class="ring-progress work" cx="140" cy="140" r="130"
+              stroke-dasharray="816.8" stroke-dashoffset="0"/>
+    </svg>
+    <div class="timer-text">
+      <div class="time">25:00</div>
+      <div class="status">准备开始</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn btn-start" id="btnStart">开始</button>
+    <button class="btn btn-reset" id="btnReset">重置</button>
+  </div>
+
+  <div class="stats">
+    <span class="stats-label">今日完成</span>
+    <span class="stats-count" id="countToday">0</span>
+    <span class="stats-label">个番茄</span>
+  </div>
+</div>
+
+<script>
+  const MODES = {
+    work:        { label: '专注 25', time: 25 * 60, cls: 'work', status: '专注中…' },
+    'short-break': { label: '短休 5',  time: 5 * 60,  cls: 'short-break', status: '休息一下' },
+    'long-break':  { label: '长休 15', time: 15 * 60, cls: 'long-break', status: '好好休息' },
+  };
+
+  const CIRCUMFERENCE = 2 * Math.PI * 130; // ~816.8
+
+  let currentMode = 'work';
+  let totalSeconds = MODES.work.time;
+  let remaining = totalSeconds;
+  let timerId = null;
+  let running = false;
+  let workCount = 0; // 0-3, completed work sessions in current cycle
+
+  // --- DOM refs ---
+  const $modeBtns    = document.querySelectorAll('.mode-btn');
+  const $ringProgress = document.querySelector('.ring-progress');
+  const $time        = document.querySelector('.time');
+  const $status      = document.querySelector('.status');
+  const $btnStart    = document.getElementById('btnStart');
+  const $btnReset    = document.getElementById('btnReset');
+  const $countToday  = document.getElementById('countToday');
+  const $timerText   = document.querySelector('.timer-text');
+  const $cycleDots   = document.getElementById('cycleDots');
+
+  // --- helpers ---
+  function fmt(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  }
+
+  function setRingOffset(fraction) {
+    $ringProgress.style.strokeDashoffset = CIRCUMFERENCE * (1 - fraction);
+  }
+
+  function updateDisplay() {
+    $time.textContent = fmt(remaining);
+    setRingOffset(1 - remaining / totalSeconds);
+  }
+
+  function setModeUI(mode) {
+    $ringProgress.className = 'ring-progress ' + MODES[mode].cls;
+    $modeBtns.forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+  }
+
+  // --- core ---
+  function switchMode(mode) {
+    if (running) pause();
+    currentMode = mode;
+    totalSeconds = MODES[mode].time;
+    remaining = totalSeconds;
+    setModeUI(mode);
+    updateDisplay();
+    updateCycleDots();
+    $status.textContent = '准备开始';
+  }
+
+  function pause() {
+    clearInterval(timerId);
+    timerId = null;
+    running = false;
+    $btnStart.textContent = '开始';
+    $btnStart.classList.remove('is-running');
+    $status.textContent = '已暂停';
+  }
+
+  function start() {
+    if (running) {
+      pause();
+      return;
+    }
+
+    if (remaining <= 0) {
+      remaining = totalSeconds;
+      updateDisplay();
+    }
+
+    running = true;
+    $btnStart.textContent = '暂停';
+    $btnStart.classList.add('is-running');
+    $status.textContent = MODES[currentMode].status;
+
+    timerId = setInterval(() => {
+      remaining--;
+      updateDisplay();
+
+      if (remaining <= 0) {
+        clearInterval(timerId);
+        timerId = null;
+        running = false;
+        $btnStart.textContent = '开始';
+        $btnStart.classList.remove('is-running');
+        onComplete();
+      }
+    }, 1000);
+  }
+
+  function reset() {
+    if (running) {
+      clearInterval(timerId);
+      timerId = null;
+      running = false;
+    }
+    remaining = totalSeconds;
+    $btnStart.textContent = '开始';
+    $btnStart.classList.remove('is-running');
+    $status.textContent = '准备开始';
+    updateDisplay();
+  }
+
+  function onComplete() {
+    $status.textContent = '完成！';
+    $time.textContent = fmt(0);
+    setRingOffset(0);
+
+    // pulse animation
+    $timerText.classList.remove('pulse');
+    void $timerText.offsetWidth;
+    $timerText.classList.add('pulse');
+
+    // sound
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [523.25, 659.25, 783.99].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.15, ctx.currentTime + i * 0.15);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.15 + 0.4);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(ctx.currentTime + i * 0.15);
+        osc.stop(ctx.currentTime + i * 0.15 + 0.4);
+      });
+    } catch (_) {}
+
+    notify(currentMode);
+
+    // --- auto-cycle ---
+    if (currentMode === 'work') {
+      incrementToday();
+      workCount++;
+      if (workCount >= 4) {
+        workCount = 0;
+        switchMode('long-break');
+      } else {
+        switchMode('short-break');
+      }
+    } else {
+      // short-break or long-break ended → back to work
+      switchMode('work');
+    }
+    updateCycleDots();
+    // auto-start next session
+    start();
+  }
+
+  function notify(mode) {
+    const titles = { work: '番茄完成！', 'short-break': '短休结束', 'long-break': '长休结束' };
+    const bodies = {
+      work: '太棒了！休息一下吧。',
+      'short-break': '准备开始下一个番茄吧！',
+      'long-break': '精力充沛，继续加油！',
+    };
+
+    if (Notification.permission === 'granted') {
+      new Notification(titles[mode], { body: bodies[mode], icon: '🍅' });
+    } else if (Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
+  }
+
+  function updateCycleDots() {
+    const dots = $cycleDots.children;
+    for (let i = 0; i < 4; i++) {
+      dots[i].className = 'cycle-dot';
+      if (i < workCount) dots[i].classList.add('done');
+      if (i === workCount && currentMode === 'work') dots[i].classList.add('current');
+    }
+  }
+
+  // --- daily counter (localStorage) ---
+  function getTodayKey() {
+    const d = new Date();
+    return 'pomo-' + d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  }
+
+  function loadToday() {
+    const key = getTodayKey();
+    return parseInt(localStorage.getItem(key) || '0', 10);
+  }
+
+  function incrementToday() {
+    const key = getTodayKey();
+    const count = loadToday() + 1;
+    localStorage.setItem(key, count);
+    $countToday.textContent = count;
+  }
+
+  // --- init ---
+  function init() {
+    setModeUI('work');
+    updateDisplay();
+    updateCycleDots();
+    $countToday.textContent = loadToday();
+
+    if (Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
+  }
+
+  // --- events ---
+  $modeBtns.forEach(b => b.addEventListener('click', () => switchMode(b.dataset.mode)));
+  $btnStart.addEventListener('click', start);
+  $btnReset.addEventListener('click', reset);
+
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space' && e.target === document.body) {
+      e.preventDefault();
+      start();
+    } else if (e.code === 'KeyR' && e.target === document.body) {
+      reset();
+    }
+  });
+
+  init();
+</script>
+</body>
+</html>
